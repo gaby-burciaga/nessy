@@ -18,7 +18,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0x02] = Instruction::nop();
     table[0x03] = Instruction::nop();
-    table[0x04] = Instruction::nop();
+    table[0x04] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::ZeroPage,
+        cycles: 3,
+    };
     table[0x05] = Instruction {
         exec: Cpu::ora,
         mode: AddressingMode::ZeroPage,
@@ -46,7 +50,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
         cycles: 2,
     };
     table[0x0B] = Instruction::nop();
-    table[0x0C] = Instruction::nop();
+    table[0x0C] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::Absolute,
+        cycles: 4,
+    };
     table[0x0D] = Instruction {
         exec: Cpu::ora,
         mode: AddressingMode::Absolute,
@@ -71,7 +79,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0x12] = Instruction::nop();
     table[0x13] = Instruction::nop();
-    table[0x14] = Instruction::nop();
+    table[0x14] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::ZeroPageX,
+        cycles: 4,
+    };
     table[0x15] = Instruction {
         exec: Cpu::ora,
         mode: AddressingMode::ZeroPageX,
@@ -95,7 +107,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0x1A] = Instruction::nop();
     table[0x1B] = Instruction::nop();
-    table[0x1C] = Instruction::nop();
+    table[0x1C] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::AbsoluteX,
+        cycles: 4,
+    };
     table[0x1D] = Instruction {
         exec: Cpu::ora,
         mode: AddressingMode::AbsoluteX,
@@ -180,7 +196,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0x32] = Instruction::nop();
     table[0x33] = Instruction::nop();
-    table[0x34] = Instruction::nop();
+    table[0x34] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::ZeroPageX,
+        cycles: 4,
+    };
     table[0x35] = Instruction {
         exec: Cpu::and,
         mode: AddressingMode::ZeroPageX,
@@ -204,7 +224,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0x3A] = Instruction::nop();
     table[0x3B] = Instruction::nop();
-    table[0x3C] = Instruction::nop();
+    table[0x3C] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::AbsoluteX,
+        cycles: 4,
+    };
     table[0x3D] = Instruction {
         exec: Cpu::and,
         mode: AddressingMode::AbsoluteX,
@@ -228,7 +252,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0x42] = Instruction::nop();
     table[0x43] = Instruction::nop();
-    table[0x44] = Instruction::nop();
+    table[0x44] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::ZeroPage,
+        cycles: 3,
+    };
     table[0x45] = Instruction {
         exec: Cpu::eor,
         mode: AddressingMode::ZeroPage,
@@ -284,7 +312,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0x52] = Instruction::nop();
     table[0x53] = Instruction::nop();
-    table[0x54] = Instruction::nop();
+    table[0x54] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::ZeroPageX,
+        cycles: 4,
+    };
     table[0x55] = Instruction {
         exec: Cpu::eor,
         mode: AddressingMode::ZeroPageX,
@@ -308,7 +340,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0x5A] = Instruction::nop();
     table[0x5B] = Instruction::nop();
-    table[0x5C] = Instruction::nop();
+    table[0x5C] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::AbsoluteX,
+        cycles: 4,
+    };
     table[0x5D] = Instruction {
         exec: Cpu::eor,
         mode: AddressingMode::AbsoluteX,
@@ -332,7 +368,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0x62] = Instruction::nop();
     table[0x63] = Instruction::nop();
-    table[0x64] = Instruction::nop();
+    table[0x64] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::ZeroPage,
+        cycles: 3,
+    };
     table[0x65] = Instruction {
         exec: Cpu::adc,
         mode: AddressingMode::ZeroPage,
@@ -389,7 +429,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0x72] = Instruction::nop();
     table[0x73] = Instruction::nop();
-    table[0x74] = Instruction::nop();
+    table[0x74] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::ZeroPageX,
+        cycles: 4,
+    };
     table[0x75] = Instruction {
         exec: Cpu::adc,
         mode: AddressingMode::ZeroPageX,
@@ -413,7 +457,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0x7A] = Instruction::nop();
     table[0x7B] = Instruction::nop();
-    table[0x7C] = Instruction::nop();
+    table[0x7C] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::AbsoluteX,
+        cycles: 4,
+    };
     table[0x7D] = Instruction {
         exec: Cpu::adc,
         mode: AddressingMode::AbsoluteX,
@@ -425,13 +473,21 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
         cycles: 7,
     };
     table[0x7F] = Instruction::nop();
-    table[0x80] = Instruction::nop();
+    table[0x80] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::Immediate,
+        cycles: 2,
+    };
     table[0x81] = Instruction {
         exec: Cpu::sta,
         mode: AddressingMode::IndirectX,
         cycles: 6,
     };
-    table[0x82] = Instruction::nop();
+    table[0x82] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::Immediate,
+        cycles: 2,
+    };
     table[0x83] = Instruction::nop();
     table[0x84] = Instruction {
         exec: Cpu::sty,
@@ -454,7 +510,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
         mode: AddressingMode::Implied,
         cycles: 2,
     };
-    table[0x89] = Instruction::nop();
+    table[0x89] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::Immediate,
+        cycles: 2,
+    };
     table[0x8A] = Instruction {
         exec: Cpu::txa,
         mode: AddressingMode::Implied,
@@ -663,7 +723,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
         mode: AddressingMode::IndirectX,
         cycles: 6,
     };
-    table[0xC2] = Instruction::nop();
+    table[0xC2] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::Immediate,
+        cycles: 2,
+    };
     table[0xC3] = Instruction::nop();
     table[0xC4] = Instruction {
         exec: Cpu::cpy,
@@ -725,7 +789,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0xD2] = Instruction::nop();
     table[0xD3] = Instruction::nop();
-    table[0xD4] = Instruction::nop();
+    table[0xD4] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::ZeroPageX,
+        cycles: 4,
+    };
     table[0xD5] = Instruction {
         exec: Cpu::cmp,
         mode: AddressingMode::ZeroPageX,
@@ -749,7 +817,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0xDA] = Instruction::nop();
     table[0xDB] = Instruction::nop();
-    table[0xDC] = Instruction::nop();
+    table[0xDC] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::AbsoluteX,
+        cycles: 4,
+    };
     table[0xDD] = Instruction {
         exec: Cpu::cmp,
         mode: AddressingMode::AbsoluteX,
@@ -771,7 +843,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
         mode: AddressingMode::IndirectX,
         cycles: 6,
     };
-    table[0xE2] = Instruction::nop();
+    table[0xE2] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::Immediate,
+        cycles: 2,
+    };
     table[0xE3] = Instruction::nop();
     table[0xE4] = Instruction {
         exec: Cpu::cpx,
@@ -829,7 +905,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0xF2] = Instruction::nop();
     table[0xF3] = Instruction::nop();
-    table[0xF4] = Instruction::nop();
+    table[0xF4] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::ZeroPageX,
+        cycles: 4,
+    };
     table[0xF5] = Instruction {
         exec: Cpu::sbc,
         mode: AddressingMode::ZeroPageX,
@@ -853,7 +933,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
     };
     table[0xFA] = Instruction::nop();
     table[0xFB] = Instruction::nop();
-    table[0xFC] = Instruction::nop();
+    table[0xFC] = Instruction {
+        exec: Cpu::nop,
+        mode: AddressingMode::AbsoluteX,
+        cycles: 4,
+    };
     table[0xFD] = Instruction {
         exec: Cpu::sbc,
         mode: AddressingMode::AbsoluteX,

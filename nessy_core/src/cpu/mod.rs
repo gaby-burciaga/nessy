@@ -201,6 +201,12 @@ impl Cpu {
         value
     }
 
+    fn nop(&mut self, bus: &mut Bus, mode: AddressingMode) {
+        if !matches!(mode, AddressingMode::Implied) {
+            let _ = self.get_operand_address(bus, mode);
+        }
+    }
+
     /// Force Break.
     fn brk(&mut self, bus: &mut Bus, _mode: AddressingMode) {
         let [lo, hi] = self.pc.wrapping_add(1).to_le_bytes();
