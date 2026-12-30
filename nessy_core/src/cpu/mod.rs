@@ -115,6 +115,8 @@ impl Cpu {
         self.sp = STACK_RESET;
         self.pc = bus.read_u16(RESET_VECTOR_ADDR);
         self.status = INIT_STATUS;
+
+        self.cycles = 7;
     }
 
     fn get_operand_address(&mut self, bus: &mut Bus, mode: AddressingMode) -> (u16, bool) {
@@ -203,8 +205,13 @@ impl Cpu {
 
     fn nop(&mut self, bus: &mut Bus, mode: AddressingMode) {
         if !matches!(mode, AddressingMode::Implied) {
-            let _ = self.get_operand_address(bus, mode);
+            let (_, page_crossed) = self.get_operand_address(bus, mode);
+
+            if page_crossed {
+                self.cycles += 1;
+            }
         }
+
     }
 
     /// Force Break.
@@ -790,6 +797,28 @@ impl Cpu {
                 self.cycles += 1;
             }
         }
+    }
+
+    fn lax(&mut self, bus: &mut Bus, mode: AddressingMode) {
+        let (addr, page_crossed) = self.get_operand_address(bus, mode);
+
+        if page_crossed {
+            self.cycles += 1;
+        }
+
+        let value = bus.read_u8(addr);
+        self.acc = value;
+        self.x = value;
+
+        self.set_zn(value);
+    }
+
+    fn sax(&mut self, bus: &mut Bus, mode: AddressingMode) {
+        // Does not add cycles on page crossing.
+        let (addr, _) = self.get_operand_address(bus, mode);
+
+        let value = self.acc & self.x;
+        bus.write_u8(addr, value);
     }
 
     fn sed(&mut self, _bus: &mut Bus, _mode: AddressingMode) {
