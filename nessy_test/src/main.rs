@@ -2,15 +2,15 @@ use std::{path::PathBuf, process};
 
 use nessy_core::{bus::Bus, cartridge::Cartridge, cpu::Cpu, log_step};
 
-// nestest entra en un loop infinito en $C66E cuando termina.
+// En modo automation, nestest termina en el RTS de $C66E.
 const NESTEST_END_ADDR: u16 = 0xC66E;
 
-// nestest escribe el código de resultado en $6000:
+// nestest escribe el código de resultado en $02 y $03
+// Si ambos son 0x00, todos los tests pasaron:
 //   0x00 = todos los tests pasaron
 //   otro = código de error
-const RESULT_ADDR: u16 = 0x6000;
-// El mensaje de error (si hay) empieza en $6004
-const RESULT_MSG_ADDR: u16 = 0x6004;
+const RESULT_ADDR1: u16 = 0x02;
+const RESULT_ADDR2: u16 = 0x03;
 
 fn main() {
     let rom_path = parse_args();
@@ -24,25 +24,27 @@ fn main() {
     cpu.set_pc(0xC000); // modo automation de nestest
 
     loop {
-        // Log antes de ejecutar
         println!("{}", log_step(&cpu, &bus));
 
         cpu.step(&mut bus);
 
         // nestest terminó — lee el resultado
         if cpu.registers().pc == NESTEST_END_ADDR {
-            let result = bus.read_u8(RESULT_ADDR);
+            println!("{}", log_step(&cpu, &bus));
+
+            let res1 = bus.read_u8(RESULT_ADDR1);
+            let res2 = bus.read_u8(RESULT_ADDR2);
+
             eprintln!("\n--- nestest terminó ---");
-            if result == 0x00 {
+
+            if res1 == 0x00 && res2 == 0x00 {
                 eprintln!("PASS ✓ — todos los tests pasaron");
             } else {
-                eprintln!("FAIL ✗ — código de error: {:#04X}", result);
-                // Leer el mensaje de error (string terminado en null)
-                let msg = read_cstring(&bus, RESULT_MSG_ADDR);
-                if !msg.is_empty() {
-                    eprintln!("Mensaje: {}", msg);
-                }
+                eprintln!("FAIL ✗ — [ERRCODE @ {:#04X}]: {:#04X}", RESULT_ADDR1, res1);
+                eprintln!("FAIL ✗ — [ERRCODE @ {:#04X}]: {:#04X}", RESULT_ADDR2, res2);
+                process::exit(1);
             }
+
             break;
         }
     }
@@ -58,18 +60,4 @@ fn parse_args() -> PathBuf {
             process::exit(1);
         }
     }
-}
-
-fn read_cstring(bus: &Bus, start: u16) -> String {
-    let mut s = String::new();
-    let mut addr = start;
-    loop {
-        let byte = bus.read_u8(addr);
-        if byte == 0 {
-            break;
-        }
-        s.push(byte as char);
-        addr = addr.wrapping_add(1);
-    }
-    s
 }

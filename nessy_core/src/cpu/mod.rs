@@ -647,9 +647,7 @@ impl Cpu {
 
         let value = bus.read_u8(addr);
 
-        let result = self.acc.wrapping_sub(value);
-        self.status.set(Status::C, self.acc >= value);
-        self.set_zn(result);
+        self.compare(self.acc, value);
     }
 
     /// Clear Overflow Flag.
@@ -668,9 +666,7 @@ impl Cpu {
         let (addr, _) = self.get_operand_address(bus, mode);
         let value = bus.read_u8(addr);
 
-        let result = self.y.wrapping_sub(value);
-        self.status.set(Status::C, self.y >= value);
-        self.set_zn(result);
+        self.compare(self.y, value);
     }
 
     /// Decrement Memory.
@@ -710,9 +706,7 @@ impl Cpu {
         let (addr, _) = self.get_operand_address(bus, mode);
         let value = bus.read_u8(addr);
 
-        let result = self.x.wrapping_sub(value);
-        self.status.set(Status::C, self.x >= value);
-        self.set_zn(result);
+        self.compare(self.x, value);
     }
 
     /// Increment X Register.
@@ -751,6 +745,12 @@ impl Cpu {
                 self.cycles += 1;
             }
         }
+    }
+
+    /// Compares a register with a value, setting the C, Z and N flags.
+    fn compare(&mut self, register: u8, value: u8) {
+        self.status.set(Status::C, register >= value);
+        self.set_zn(register.wrapping_sub(value));
     }
 
     /// Pushes a byte onto the stack.

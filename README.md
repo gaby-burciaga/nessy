@@ -8,7 +8,7 @@ Yet another NES emulator, written in Rust. It runs natively on Linux and Windows
 
 | Component | State |
 | --- | --- |
-| CPU (6502) | All official opcodes. Unofficial opcodes in progress: `NOP`, `LAX` and `SAX` so far. NMI and IRQ not implemented. |
+| CPU (6502) | All official opcodes. Passes nestest, including the unofficial opcodes it covers. `ANC`, `ALR`, `ARR`, `SBX`, `LAS`, `JAM` and the unstable opcodes are not implemented: running one panics. NMI and IRQ not implemented. |
 | Cartridge | iNES 1.0 files. The mapper number is read but ignored, so only simple mapper 0 (NROM) games are mapped correctly. |
 | PPU (graphics) | Not implemented. Registers are stubs and the GUI shows a placeholder screen. |
 | APU (sound) | Not implemented |
@@ -61,13 +61,13 @@ Cross-compiling to Windows also needs the MinGW-w64 linker (`gcc-mingw-w64-x86-6
 
 There are no unit tests yet. The CPU is checked with [nestest](https://www.nesdev.org/wiki/Emulator_tests), a ROM that exercises the CPU's instructions. Download `nestest.nes` and its reference log, `nestest.log`, into the repository root; both are ignored by Git.
 
-Write one log line per executed instruction, up to the length of the reference log:
+Run it, writing one log line per executed instruction:
 
 ```sh
-cargo run -p nessy_test -- nestest.nes | head -n 8991 > my.log
+cargo run -p nessy_test -- nestest.nes > my.log
 ```
 
-For now the run doesn't finish by itself, because some unofficial opcodes are missing. `head` stops it, and the "Broken pipe" panic that follows is expected.
+It prints `PASS` or `FAIL` when it finishes, and exits with code 1 on failure. The warnings about ignored memory accesses are expected, because the APU isn't emulated.
 
 Then compare the program counter, registers and cycle count with the reference (Bash):
 
@@ -75,7 +75,7 @@ Then compare the program counter, registers and cycle count with the reference (
 diff <(cut -c1-4,49-73,87- my.log) <(tr -d '\r' < nestest.log | cut -c1-4,49-73,87-) | head
 ```
 
-The first difference points to the instruction just before it. The PPU column is left out because the PPU isn't emulated.
+No output means that everything matches. Otherwise, the first difference points to the instruction just before it. The PPU column is left out because the PPU isn't emulated.
 
 ## Project layout
 
