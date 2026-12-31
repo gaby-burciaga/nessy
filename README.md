@@ -57,6 +57,13 @@ cargo build-all
 
 Cross-compiling to Windows also needs the MinGW-w64 linker (`gcc-mingw-w64-x86-64` on Debian and Ubuntu).
 
+> **Known issue:** With Rust 1.101 and GNU Binutils older than 2.44, the Windows build compiles but the `.exe` crashes on startup with `0xC0000005`. Rust [only supports Binutils 2.44 or newer](https://doc.rust-lang.org/rustc/platform-support/windows-gnu.html#c-toolchain) for this target; see [rust-lang/rust#168217](https://github.com/rust-lang/rust/issues/168217). Check your version with `x86_64-w64-mingw32-ld --version`. If you can't update it, build with Rust 1.100:
+>
+> ```sh
+> rustup toolchain install 1.100.0 --target x86_64-pc-windows-gnu
+> cargo +1.100.0 build --release -p nessy --target x86_64-pc-windows-gnu
+> ```
+
 ## Testing the CPU
 
 There are no unit tests yet. The CPU is checked with [nestest](https://www.nesdev.org/wiki/Emulator_tests), a ROM that exercises the CPU's instructions. Download `nestest.nes` and its reference log, `nestest.log`, into the repository root; both are ignored by Git.
