@@ -1,10 +1,16 @@
 use crate::cartridge::Cartridge;
 
+// FIX: SRAM should not be on the bus.
+
 /// 2KiB of RAM.
 pub const RAM_MEMORY_SIZE: usize = 2048;
 
 pub const RAM_MEMORY_START: u16 = 0x0000;
 pub const RAM_MEMORY_END: u16 = 0x2000;
+
+pub const SRAM_MEMORY_START: u16 = 0x4020;
+pub const SRAM_MEMORY_END: u16 = 0x8000;
+pub const SRAM_MEMORY_SIZE: usize = (SRAM_MEMORY_END - SRAM_MEMORY_START) as usize;
 
 pub const PPU_REGISTERS_START: u16 = 0x2000;
 pub const PPU_REGISTERS_END: u16 = 0x4000;
@@ -19,6 +25,7 @@ pub const NMI_VECTOR_ADDR: u16 = 0xFFFA;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Bus {
     ram: Ram,
+    sram: [u8; SRAM_MEMORY_SIZE],
     cartridge: Cartridge,
     ppu_registers: [u8; 8],
 }
@@ -30,6 +37,7 @@ impl Bus {
         Bus {
             ram: Ram::default(),
             cartridge,
+            sram: [0; SRAM_MEMORY_SIZE],
             ppu_registers: [0; 8],
         }
     }
@@ -48,6 +56,7 @@ impl Bus {
                 let reg_index = (addr - PPU_REGISTERS_START) % 8;
                 self.ppu_registers[reg_index as usize]
             }
+            SRAM_MEMORY_START..SRAM_MEMORY_END => self.sram[(addr - SRAM_MEMORY_START) as usize],
             PRG_ROM_START..=PRG_ROM_END => {
                 self.cartridge.prg_read_u8(addr.wrapping_sub(PRG_ROM_START))
             }
@@ -69,6 +78,9 @@ impl Bus {
                 // TODO: Implement PPU register writing.
                 let reg_index = (addr - PPU_REGISTERS_START) % 8;
                 self.ppu_registers[reg_index as usize] = value;
+            }
+            SRAM_MEMORY_START..SRAM_MEMORY_END => {
+                self.sram[(addr - SRAM_MEMORY_START) as usize] = value;
             }
             PRG_ROM_START..=PRG_ROM_END => {
                 #[cfg(debug_assertions)]
