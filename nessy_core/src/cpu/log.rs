@@ -8,23 +8,23 @@ use crate::{
 
 #[rustfmt::skip]
 const OPCODE_NAMES: [&str;256] = [
-    // 0     1      2      3      4       5      6      7      8      9      A      B      C       D     E       F
-    "BRK", "ORA", "JAM", "???", "*NOP", "ORA", "ASL", "???", "PHP", "ORA",  "ASL",  "???", "*NOP", "ORA", "ASL", "???",  // 0x0_
-    "BPL", "ORA", "JAM", "???", "*NOP", "ORA", "ASL", "???", "CLC", "ORA",  "*NOP", "???", "*NOP", "ORA", "ASL", "???",  // 0x1_
-    "JSR", "AND", "JAM", "???", "BIT",  "AND", "ROL", "???", "PLP", "AND",  "ROL",  "???", "BIT",  "AND", "ROL", "???",  // 0x2_
-    "BMI", "AND", "JAM", "???", "*NOP", "AND", "ROL", "???", "SEC", "AND",  "*NOP",  "???", "*NOP", "AND", "ROL", "???",  // 0x3_
-    "RTI", "EOR", "JAM", "???", "*NOP", "EOR", "LSR", "???", "PHA", "EOR",  "LSR",  "???", "JMP",  "EOR", "LSR", "???",  // 0x4_
-    "BVC", "EOR", "JAM", "???", "*NOP", "EOR", "LSR", "???", "CLI", "EOR",  "*NOP", "???", "*NOP", "EOR", "LSR", "???",  // 0x5_
-    "RTS", "ADC", "JAM", "???", "*NOP", "ADC", "ROR", "???", "PLA", "ADC",  "ROR",  "???", "JMP",  "ADC", "ROR", "???",  // 0x6_
-    "BVS", "ADC", "JAM", "???", "*NOP", "ADC", "ROR", "???", "SEI", "ADC",  "*NOP", "???", "*NOP", "ADC", "ROR", "???",  // 0x7_
-    "*NOP","STA", "*NOP","*SAX", "STY",  "STA", "STX", "*SAX", "DEY", "*NOP", "TXA",  "???", "STY",  "STA", "STX", "*SAX",  // 0x8_
-    "BCC", "STA", "JAM", "???", "STY",  "STA", "STX", "*SAX", "TYA", "STA",  "TXS",  "???", "???",  "STA", "???", "???",  // 0x9_
-    "LDY", "LDA", "LDX", "*LAX", "LDY",  "LDA", "LDX", "*LAX", "TAY", "LDA",  "TAX",  "???", "LDY",  "LDA", "LDX", "*LAX",  // 0xA_
-    "BCS", "LDA", "JAM", "*LAX", "LDY",  "LDA", "LDX", "*LAX", "CLV", "LDA",  "TSX",  "???", "LDY",  "LDA", "LDX", "*LAX",  // 0xB_
-    "CPY", "CMP", "*NOP","???", "CPY",  "CMP", "DEC", "???", "INY", "CMP",  "DEX",  "???", "CPY",  "CMP", "DEC", "???",  // 0xC_
-    "BNE", "CMP", "JAM", "???", "*NOP", "CMP", "DEC", "???", "CLD", "CMP",  "*NOP",  "???", "*NOP", "CMP", "DEC", "???", // 0xD_
-    "CPX", "SBC", "*NOP","???", "CPX",  "SBC", "INC", "???", "INX", "SBC",  "NOP",  "???", "CPX",  "SBC", "INC", "???",  // 0xE_
-    "BEQ", "SBC", "JAM", "???", "*NOP", "SBC", "INC", "???", "SED", "SBC",  "*NOP",  "???", "*NOP", "SBC", "INC", "???", // 0xF_
+    // 0       1      2       3       4       5      6      7       8      9       A       B       C       D      E       F
+    "BRK",  "ORA", "JAM",  "*SLO", "*NOP", "ORA", "ASL", "*SLO", "PHP", "ORA",  "ASL",  "*ANC", "*NOP", "ORA", "ASL",  "*SLO", // 0x0_
+    "BPL",  "ORA", "JAM",  "*SLO", "*NOP", "ORA", "ASL", "*SLO", "CLC", "ORA",  "*NOP", "*SLO", "*NOP", "ORA", "ASL",  "*SLO", // 0x1_
+    "JSR",  "AND", "JAM",  "*RLA", "BIT",  "AND", "ROL", "*RLA", "PLP", "AND",  "ROL",  "*ANC", "BIT",  "AND", "ROL",  "*RLA", // 0x2_
+    "BMI",  "AND", "JAM",  "*RLA", "*NOP", "AND", "ROL", "*RLA", "SEC", "AND",  "*NOP", "*RLA", "*NOP", "AND", "ROL",  "*RLA", // 0x3_
+    "RTI",  "EOR", "JAM",  "*SRE", "*NOP", "EOR", "LSR", "*SRE", "PHA", "EOR",  "LSR",  "*ALR", "JMP",  "EOR", "LSR",  "*SRE", // 0x4_
+    "BVC",  "EOR", "JAM",  "*SRE", "*NOP", "EOR", "LSR", "*SRE", "CLI", "EOR",  "*NOP", "*SRE", "*NOP", "EOR", "LSR",  "*SRE", // 0x5_
+    "RTS",  "ADC", "JAM",  "*RRA", "*NOP", "ADC", "ROR", "*RRA", "PLA", "ADC",  "ROR",  "*ARR", "JMP",  "ADC", "ROR",  "*RRA", // 0x6_
+    "BVS",  "ADC", "JAM",  "*RRA", "*NOP", "ADC", "ROR", "*RRA", "SEI", "ADC",  "*NOP", "*RRA", "*NOP", "ADC", "ROR",  "*RRA", // 0x7_
+    "*NOP", "STA", "*NOP", "*SAX", "STY",  "STA", "STX", "*SAX", "DEY", "*NOP", "TXA",  "*ANE", "STY",  "STA", "STX",  "*SAX", // 0x8_
+    "BCC",  "STA", "JAM",  "*SHA", "STY",  "STA", "STX", "*SAX", "TYA", "STA",  "TXS",  "*TAS", "*SHY", "STA", "*SHX", "*SHA", // 0x9_
+    "LDY",  "LDA", "LDX",  "*LAX", "LDY",  "LDA", "LDX", "*LAX", "TAY", "LDA",  "TAX",  "*LAX", "LDY",  "LDA", "LDX",  "*LAX", // 0xA_
+    "BCS",  "LDA", "JAM",  "*LAX", "LDY",  "LDA", "LDX", "*LAX", "CLV", "LDA",  "TSX",  "*LAS", "LDY",  "LDA", "LDX",  "*LAX", // 0xB_
+    "CPY",  "CMP", "*NOP", "*DCP", "CPY",  "CMP", "DEC", "*DCP", "INY", "CMP",  "DEX",  "*SBX", "CPY",  "CMP", "DEC",  "*DCP", // 0xC_
+    "BNE",  "CMP", "JAM",  "*DCP", "*NOP", "CMP", "DEC", "*DCP", "CLD", "CMP",  "*NOP", "*DCP", "*NOP", "CMP", "DEC",  "*DCP", // 0xD_
+    "CPX",  "SBC", "*NOP", "*ISB", "CPX",  "SBC", "INC", "*ISB", "INX", "SBC",  "NOP",  "*SBC", "CPX",  "SBC", "INC",  "*ISB", // 0xE_
+    "BEQ",  "SBC", "JAM",  "*ISB", "*NOP", "SBC", "INC", "*ISB", "SED", "SBC",  "*NOP", "*ISB", "*NOP", "SBC", "INC",  "*ISB", // 0xF_
 ];
 
 pub fn log_step(cpu: &Cpu, bus: &Bus) -> String {

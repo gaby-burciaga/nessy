@@ -922,7 +922,11 @@ pub static INSTRUCTIONS: [Instruction; 256] = {
         cycles: 2,
     };
     table[0xEA] = Instruction::nop();
-    table[0xEB] = Instruction::nop();
+    table[0xEB] = Instruction {
+        exec: Cpu::sbc,
+        mode: AddressingMode::Immediate,
+        cycles: 2,
+    };
     table[0xEC] = Instruction {
         exec: Cpu::cpx,
         mode: AddressingMode::Absolute,

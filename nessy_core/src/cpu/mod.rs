@@ -7,6 +7,7 @@ use bitflags::bitflags;
 
 pub mod instructions;
 pub mod log;
+pub mod illegal;
 
 const STACK_RESET: u8 = 0xFD;
 const INIT_STATUS: Status = Status::from_bits_truncate(0b100100);
@@ -81,7 +82,7 @@ impl Cpu {
     /// Executes a single CPU step (fetch-decode-execute cycle).
     pub fn step(&mut self, bus: &mut Bus) {
         let opcode = bus.read_u8(self.pc);
-        self.pc += 1;
+        self.pc = self.pc.wrapping_add(1);
 
         let instruction = &INSTRUCTIONS[opcode as usize];
 
@@ -123,7 +124,7 @@ impl Cpu {
         match mode {
             AddressingMode::Immediate => {
                 let addr = self.pc;
-                self.pc += 1;
+                self.pc  = self.pc.wrapping_add(1);
                 (addr, false)
             }
             AddressingMode::Accumulator => panic!("Instruction should not request addr"),
@@ -141,7 +142,8 @@ impl Cpu {
             }
             AddressingMode::Relative => {
                 let offset = self.fetch_u8(bus) as i8;
-                ((self.pc as i32 + offset as i32) as u16, false)
+                let addr = (self.pc as i32 + offset as i32) as u16;
+                (addr, !same_page(self.pc, addr))
             }
             AddressingMode::Absolute => {
                 let addr = self.fetch_u16(bus);
@@ -192,14 +194,14 @@ impl Cpu {
     /// Fetches an 8-bit value from the bus and increments the program counter by 1.
     fn fetch_u8(&mut self, bus: &mut Bus) -> u8 {
         let value = bus.read_u8(self.pc);
-        self.pc += 1;
+        self.pc = self.pc.wrapping_add(1);
         value
     }
 
     /// Fetches a 16-bit value from the bus and increments the program counter by 2.
     fn fetch_u16(&mut self, bus: &mut Bus) -> u16 {
         let value = bus.read_u16(self.pc);
-        self.pc += 2;
+        self.pc = self.pc.wrapping_add(2);
         value
     }
 
@@ -211,7 +213,6 @@ impl Cpu {
                 self.cycles += 1;
             }
         }
-
     }
 
     /// Force Break.
@@ -282,15 +283,7 @@ impl Cpu {
 
     /// Branch If Plus.
     fn bpl(&mut self, bus: &mut Bus, mode: AddressingMode) {
-        let (addr, page_crossed) = self.get_operand_address(bus, mode);
-
-        if !self.status.contains(Status::N) {
-            self.pc = addr;
-            self.cycles += 1;
-            if page_crossed {
-                self.cycles += 1;
-            }
-        }
+        self.branch(bus, mode, !self.status.contains(Status::N));
     }
 
     /// Clear Carry Flag.
@@ -372,15 +365,7 @@ impl Cpu {
 
     /// Branch on Minus.
     fn bmi(&mut self, bus: &mut Bus, mode: AddressingMode) {
-        let (addr, page_crossed) = self.get_operand_address(bus, mode);
-
-        if self.status.contains(Status::N) {
-            self.pc = addr;
-            self.cycles += 1;
-            if page_crossed {
-                self.cycles += 1;
-            }
-        }
+        self.branch(bus, mode, self.status.contains(Status::N));
     }
 
     /// Set Carry Flag.
@@ -446,15 +431,7 @@ impl Cpu {
 
     /// Branch If Overflow Clear.
     fn bvc(&mut self, bus: &mut Bus, mode: AddressingMode) {
-        let (addr, page_crossed) = self.get_operand_address(bus, mode);
-
-        if !self.status.contains(Status::V) {
-            self.pc = addr;
-            self.cycles += 1;
-            if page_crossed {
-                self.cycles += 1;
-            }
-        }
+        self.branch(bus, mode, !self.status.contains(Status::V));
     }
 
     /// Clear Interrupt Disable.
@@ -545,17 +522,9 @@ impl Cpu {
         self.pc = addr;
     }
 
-    /// Branch If Overflow Clear.
+    /// Branch If Overflow Set.
     fn bvs(&mut self, bus: &mut Bus, mode: AddressingMode) {
-        let (addr, page_crossed) = self.get_operand_address(bus, mode);
-
-        if self.status.contains(Status::V) {
-            self.pc = addr;
-            self.cycles += 1;
-            if page_crossed {
-                self.cycles += 1;
-            }
-        }
+        self.branch(bus, mode, self.status.contains(Status::V));
     }
 
     /// Set Interrupt Disable.
@@ -595,15 +564,7 @@ impl Cpu {
 
     /// Branch If Carry Clear.
     fn bcc(&mut self, bus: &mut Bus, mode: AddressingMode) {
-        let (addr, page_crossed) = self.get_operand_address(bus, mode);
-
-        if !self.status.contains(Status::C) {
-            self.pc = addr;
-            self.cycles += 1;
-            if page_crossed {
-                self.cycles += 1;
-            }
-        }
+        self.branch(bus, mode, !self.status.contains(Status::C));
     }
 
     /// Transfer Y to Accumulator.
@@ -664,15 +625,7 @@ impl Cpu {
 
     /// Branch If Carry Set.
     fn bcs(&mut self, bus: &mut Bus, mode: AddressingMode) {
-        let (addr, page_crossed) = self.get_operand_address(bus, mode);
-
-        if self.status.contains(Status::C) {
-            self.pc = addr;
-            self.cycles += 1;
-            if page_crossed {
-                self.cycles += 1;
-            }
-        }
+        self.branch(bus, mode, self.status.contains(Status::C));
     }
 
     /// Subtract with Carry.
@@ -744,15 +697,7 @@ impl Cpu {
 
     /// Branch If Not Equal (Zero).
     fn bne(&mut self, bus: &mut Bus, mode: AddressingMode) {
-        let (addr, page_crossed) = self.get_operand_address(bus, mode);
-
-        if !self.status.contains(Status::Z) {
-            self.pc = addr;
-            self.cycles += 1;
-            if page_crossed {
-                self.cycles += 1;
-            }
-        }
+        self.branch(bus, mode, !self.status.contains(Status::Z));
     }
 
     /// Clear Decimal Mode.
@@ -788,41 +733,24 @@ impl Cpu {
 
     /// Branch on Result Zero (Equal).
     fn beq(&mut self, bus: &mut Bus, mode: AddressingMode) {
+        self.branch(bus, mode, self.status.contains(Status::Z));
+    }
+
+    fn sed(&mut self, _bus: &mut Bus, _mode: AddressingMode) {
+        self.status.insert(Status::D);
+    }
+
+    #[inline]
+    fn branch(&mut self, bus: &mut Bus, mode: AddressingMode, cond: bool) {
         let (addr, page_crossed) = self.get_operand_address(bus, mode);
 
-        if self.status.contains(Status::Z) {
+        if cond {
             self.pc = addr;
             self.cycles += 1;
             if page_crossed {
                 self.cycles += 1;
             }
         }
-    }
-
-    fn lax(&mut self, bus: &mut Bus, mode: AddressingMode) {
-        let (addr, page_crossed) = self.get_operand_address(bus, mode);
-
-        if page_crossed {
-            self.cycles += 1;
-        }
-
-        let value = bus.read_u8(addr);
-        self.acc = value;
-        self.x = value;
-
-        self.set_zn(value);
-    }
-
-    fn sax(&mut self, bus: &mut Bus, mode: AddressingMode) {
-        // Does not add cycles on page crossing.
-        let (addr, _) = self.get_operand_address(bus, mode);
-
-        let value = self.acc & self.x;
-        bus.write_u8(addr, value);
-    }
-
-    fn sed(&mut self, _bus: &mut Bus, _mode: AddressingMode) {
-        self.status.insert(Status::D);
     }
 
     /// Pushes a byte onto the stack.
@@ -856,7 +784,7 @@ fn wrap_zero_page(addr: u16) -> u16 {
 /// E.g: $01FF -> $0100 instead of $0200.
 fn wrap_around_page(addr: u16) -> u16 {
     let page = addr & PAGE_MASK;
-    let offset = (addr + 1) & 0x00FF;
+    let offset = (addr.wrapping_add(1)) & 0x00FF;
     page | offset
 }
 
