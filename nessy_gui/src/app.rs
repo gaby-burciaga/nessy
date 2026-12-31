@@ -8,7 +8,7 @@ use nessy_core::{
 };
 
 /// ~29,780 cycles per frame at 60Hz (1/60 seconds per frame)
-const CYCLES_PER_FRAME: u32 = 29_780;
+const CYCLES_PER_FRAME: u64 = 29_780;
 
 struct EmulatorState {
     cpu: Cpu,
@@ -28,7 +28,8 @@ impl EmulatorState {
     }
 
     fn step_frame(&mut self) {
-        for _ in 0..CYCLES_PER_FRAME {
+        let target_cycles = self.cpu.registers().cycles + CYCLES_PER_FRAME;
+        while self.cpu.registers().cycles < target_cycles {
             self.cpu.step(&mut self.bus);
         }
     }
