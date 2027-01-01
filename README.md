@@ -93,7 +93,6 @@ No output means that everything matches. Otherwise, the first difference points 
 | [`nessy`](nessy) | The application binary and web page |
 | [`nessy_test`](nessy_test) | Command-line nestest runner |
 | [`xtask`](xtask) | The task behind `cargo build-all` |
-| [`docs`](docs) | Notes on the [NES](docs/the%20NES.md) and its [CPU](docs/The%20CPU.md) |
 
 ## Goals
 
