@@ -1,4 +1,4 @@
-use crate::cartridge::Cartridge;
+use crate::{cartridge::Cartridge, ppu::Ppu};
 
 // FIX: SRAM should not be on the bus.
 
@@ -28,6 +28,7 @@ pub struct Bus {
     sram: [u8; SRAM_MEMORY_SIZE],
     cartridge: Cartridge,
     ppu_registers: [u8; 8],
+    ppu: Ppu,
 }
 
 // TODO: Use proper logging instead of eprintln!
@@ -39,6 +40,7 @@ impl Bus {
             cartridge,
             sram: [0; SRAM_MEMORY_SIZE],
             ppu_registers: [0; 8],
+            ppu: Ppu::default(),
         }
     }
 
@@ -47,9 +49,11 @@ impl Bus {
         self.write_u16(RESET_VECTOR_ADDR, 0x8000);
     }
 
-    pub fn read_u8(&self, addr: u16) -> u8 {
+    pub fn peek_u8(&self, addr: u16) -> u8 {
         match addr {
             RAM_MEMORY_START..RAM_MEMORY_END => self.ram.read_u8(addr),
+
+            PPU_REGISTERS_START..PPU_REGISTERS_END if addr % 8 == 2 => self.ppu.peek_status(),
             PPU_REGISTERS_START..PPU_REGISTERS_END => {
                 // Stub: Returns the registers without any real side effects
                 // TODO: Implement PPU register reading.
@@ -70,9 +74,19 @@ impl Bus {
         }
     }
 
+    pub fn read_u8(&mut self, addr: u16) -> u8 {
+        match addr {
+            PPU_REGISTERS_START..PPU_REGISTERS_END if addr % 8 == 2 => self.ppu.read_status(),
+            _ => self.peek_u8(addr),
+        }
+    }
+
     pub fn write_u8(&mut self, addr: u16, value: u8) {
         match addr {
             RAM_MEMORY_START..RAM_MEMORY_END => self.ram.write_u8(addr, value),
+            PPU_REGISTERS_START..PPU_REGISTERS_END if addr % 8 == 0 => self.ppu.write_ctrl(value),
+            PPU_REGISTERS_START..PPU_REGISTERS_END if addr % 8 == 6 => self.ppu.write_addr(value),
+            PPU_REGISTERS_START..PPU_REGISTERS_END if addr % 8 == 7 => self.ppu.write_data(value),
             PPU_REGISTERS_START..PPU_REGISTERS_END => {
                 // Stub: Writes to the registers without any real side effects
                 // TODO: Implement PPU register writing.
@@ -88,6 +102,7 @@ impl Bus {
                     eprintln!("Warning: Attempt to write to PRG ROM at: {:#06X}", addr);
                 }
             }
+            0x4014 => self.oam_dma(value),
             _ => {
                 #[cfg(debug_assertions)]
                 {
@@ -97,7 +112,7 @@ impl Bus {
         }
     }
 
-    pub fn read_u16(&self, addr: u16) -> u16 {
+    pub fn read_u16(&mut self, addr: u16) -> u16 {
         let lo = self.read_u8(addr);
         let hi = self.read_u8(addr.wrapping_add(1));
         u16::from_le_bytes([lo, hi])
@@ -107,6 +122,36 @@ impl Bus {
         let [lo, hi] = value.to_le_bytes();
         self.write_u8(addr, lo);
         self.write_u8(addr.wrapping_add(1), hi);
+    }
+
+    pub fn tick(&mut self, cpu_cycles: u64) {
+        let ppu_cycles = cpu_cycles * 3;
+
+        for _ in 0..ppu_cycles {
+            self.ppu.tick();
+        }
+    }
+
+    pub fn ppu(&self) -> &Ppu {
+        &self.ppu
+    }
+
+    pub fn ppu_mut(&mut self) -> &mut Ppu {
+        &mut self.ppu
+    }
+
+    pub fn background_color(&self, x: usize, y: usize) -> u8 {
+        self.ppu
+            .background_color(&self.cartridge.chr_rom.data, x, y)
+    }
+
+    /// Copies a 256-byte page of CPU memory to the sprite memory.
+    pub fn oam_dma(&mut self, page: u8) {
+        for index in 0..=255 {
+            let addr = u16::from_be_bytes([page, index]); // página 02, índice 05 -> $0205
+            let value = self.peek_u8(addr);
+            self.ppu.write_oam(index, value);
+        }
     }
 }
 
@@ -168,5 +213,30 @@ impl WrapRamAddr {
 impl From<u16> for WrapRamAddr {
     fn from(addr: u16) -> Self {
         WrapRamAddr::new(addr)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Returns a bus with an empty cartridge: 1 PRG bank and 1 CHR bank.
+    fn empty_bus() -> Bus {
+        let mut rom = vec![0; 16 + 16 * 1024 + 8 * 1024];
+        rom[..4].copy_from_slice(b"NES\x1A");
+        rom[4] = 1;
+        rom[5] = 1;
+        Bus::new(Cartridge::from_raw(&rom).unwrap())
+    }
+
+    #[test]
+    fn oam_dma_copies_a_whole_page() {
+        let mut bus = empty_bus();
+        bus.write_u8(0x0200, 0xAA);
+        bus.write_u8(0x02FF, 0xBB);
+        bus.write_u8(0x4014, 0x02);
+        
+        assert_eq!(bus.ppu().oam()[0], 0xAA);
+        assert_eq!(bus.ppu().oam()[255], 0xBB);
     }
 }

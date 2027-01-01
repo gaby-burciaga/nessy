@@ -1,6 +1,5 @@
 use crate::{
-    bus::{Bus, INTERRUPT_VECTOR_ADDR, RESET_VECTOR_ADDR},
-    cpu::instructions::{AddressingMode, INSTRUCTIONS},
+    bus::{Bus, INTERRUPT_VECTOR_ADDR, NMI_VECTOR_ADDR, RESET_VECTOR_ADDR}, cpu::instructions::{AddressingMode, INSTRUCTIONS},
 };
 
 use bitflags::bitflags;
@@ -81,14 +80,21 @@ impl Default for Cpu {
 impl Cpu {
     /// Executes a single CPU step (fetch-decode-execute cycle).
     pub fn step(&mut self, bus: &mut Bus) {
+        if bus.ppu_mut().take_nmi() {
+            self.nmi(bus);
+            return;
+        }        
+
         let opcode = bus.read_u8(self.pc);
         self.pc = self.pc.wrapping_add(1);
 
+        let old_cycles = self.cycles;
         let instruction = &INSTRUCTIONS[opcode as usize];
-
         self.cycles += instruction.cycles as u64;
 
         (instruction.exec)(self, bus, instruction.mode);
+
+        bus.tick(self.cycles - old_cycles);
     }
 
     /// Returns an snapshot of the current CPU registers.
@@ -118,6 +124,8 @@ impl Cpu {
         self.status = INIT_STATUS;
 
         self.cycles = 7;
+        bus.ppu_mut().reset();
+        bus.tick(7);
     }
 
     fn get_operand_address(&mut self, bus: &mut Bus, mode: AddressingMode) -> (u16, bool) {
@@ -230,8 +238,21 @@ impl Cpu {
         self.pc = bus.read_u16(INTERRUPT_VECTOR_ADDR);
     }
 
-    fn nmi(&mut self, _bus: &mut Bus) {
-        todo!()
+    fn nmi(&mut self, bus: &mut Bus) {
+        let [lo, hi] = self.pc.to_le_bytes();
+        self.push(bus, hi);
+        self.push(bus, lo);
+
+        let mut status = self.status;
+        status.remove(Status::B);
+        status.insert(Status::U);
+        self.push(bus, status.bits());
+
+        self.status.insert(Status::I);
+
+        self.pc = bus.read_u16(NMI_VECTOR_ADDR);
+        self.cycles += 7;
+        bus.tick(7);
     }
 
     fn irq(&mut self, _bus: &mut Bus) {
