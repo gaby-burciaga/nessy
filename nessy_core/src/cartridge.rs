@@ -56,14 +56,6 @@ impl Cartridge {
             screen_mirrowing,
         })
     }
-
-    pub fn prg_read_u8(&self, addr: u16) -> u8 {
-        self.prg_rom.read_u8(addr % self.prg_rom.len() as u16)
-    }
-
-    pub fn chr_read_u8(&self, _addr: u16) -> u8 {
-        self.chr_rom.read_u8(_addr % self.chr_rom.len() as u16)
-    }
 }
 
 #[derive(Debug, thiserror::Error, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
