@@ -17,8 +17,8 @@ pub struct Cartridge {
 
 impl Cartridge {
     pub fn from_raw(data: &[u8]) -> Result<Self, CartridgeError> {
-        check_nes_tag(&data)?;
-        check_ines_version(&data)?;
+        check_nes_tag(data)?;
+        check_ines_version(data)?;
 
         let prg_rom_size = data[4] as usize * PRG_PAGE_SIZE;
         let chr_rom_size = data[5] as usize * CHR_PAGE_SIZE;
@@ -55,14 +55,6 @@ impl Cartridge {
             mapper_type,
             screen_mirrowing,
         })
-    }
-
-    pub fn prg_read_u8(&self, addr: u16) -> u8 {
-        self.prg_rom.read_u8(addr % self.prg_rom.len() as u16)
-    }
-
-    pub fn chr_read_u8(&self, _addr: u16) -> u8 {
-        self.chr_rom.read_u8(_addr % self.chr_rom.len() as u16)
     }
 }
 

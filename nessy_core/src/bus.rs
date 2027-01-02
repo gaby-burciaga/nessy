@@ -1,4 +1,9 @@
-use crate::{cartridge::Cartridge, ppu::Ppu};
+use std::ops::Deref;
+
+use crate::{
+    cartridge::Cartridge,
+    ppu::{OAM_DMA_REG_ADDR, PPU_REGISTERS_END_ADDR, PPU_REGISTERS_START_ADDR, Ppu, PpuReg},
+};
 
 // FIX: SRAM should not be on the bus.
 
@@ -12,9 +17,6 @@ pub const SRAM_MEMORY_START: u16 = 0x4020;
 pub const SRAM_MEMORY_END: u16 = 0x8000;
 pub const SRAM_MEMORY_SIZE: usize = (SRAM_MEMORY_END - SRAM_MEMORY_START) as usize;
 
-pub const PPU_REGISTERS_START: u16 = 0x2000;
-pub const PPU_REGISTERS_END: u16 = 0x4000;
-
 pub const PRG_ROM_START: u16 = 0x8000;
 pub const PRG_ROM_END: u16 = 0xFFFF;
 
@@ -26,7 +28,7 @@ pub const NMI_VECTOR_ADDR: u16 = 0xFFFA;
 pub struct Bus {
     ram: Ram,
     sram: [u8; SRAM_MEMORY_SIZE],
-    cartridge: Cartridge,
+    prg_rom: Rom,
     ppu_registers: [u8; 8],
     ppu: Ppu,
 }
@@ -37,10 +39,10 @@ impl Bus {
     pub fn new(cartridge: Cartridge) -> Self {
         Bus {
             ram: Ram::default(),
-            cartridge,
             sram: [0; SRAM_MEMORY_SIZE],
             ppu_registers: [0; 8],
-            ppu: Ppu::default(),
+            prg_rom: cartridge.prg_rom,
+            ppu: Ppu::new(cartridge.chr_rom, cartridge.screen_mirrowing),
         }
     }
 
@@ -53,17 +55,19 @@ impl Bus {
         match addr {
             RAM_MEMORY_START..RAM_MEMORY_END => self.ram.read_u8(addr),
 
-            PPU_REGISTERS_START..PPU_REGISTERS_END if addr % 8 == 2 => self.ppu.peek_status(),
-            PPU_REGISTERS_START..PPU_REGISTERS_END => {
+            PPU_REGISTERS_START_ADDR..PPU_REGISTERS_END_ADDR
+                if is_ppu_reg(addr, PpuReg::Status) =>
+            {
+                self.ppu.peek_status()
+            }
+            PPU_REGISTERS_START_ADDR..PPU_REGISTERS_END_ADDR => {
                 // Stub: Returns the registers without any real side effects
                 // TODO: Implement PPU register reading.
-                let reg_index = (addr - PPU_REGISTERS_START) % 8;
+                let reg_index = (addr - PPU_REGISTERS_START_ADDR) % 8;
                 self.ppu_registers[reg_index as usize]
             }
             SRAM_MEMORY_START..SRAM_MEMORY_END => self.sram[(addr - SRAM_MEMORY_START) as usize],
-            PRG_ROM_START..=PRG_ROM_END => {
-                self.cartridge.prg_read_u8(addr.wrapping_sub(PRG_ROM_START))
-            }
+            PRG_ROM_START..=PRG_ROM_END => self.prg_rom_read_u8(addr.wrapping_sub(PRG_ROM_START)),
             _ => {
                 #[cfg(debug_assertions)]
                 {
@@ -74,9 +78,20 @@ impl Bus {
         }
     }
 
+    fn prg_rom_read_u8(&self, addr: u16) -> u8 {
+        self.prg_rom.read_u8(addr % self.prg_rom.len() as u16)
+    }
+
     pub fn read_u8(&mut self, addr: u16) -> u8 {
         match addr {
-            PPU_REGISTERS_START..PPU_REGISTERS_END if addr % 8 == 2 => self.ppu.read_status(),
+            PPU_REGISTERS_START_ADDR..PPU_REGISTERS_END_ADDR
+                if is_ppu_reg(addr, PpuReg::Status) =>
+            {
+                self.ppu.read_status()
+            }
+            PPU_REGISTERS_START_ADDR..PPU_REGISTERS_END_ADDR if is_ppu_reg(addr, PpuReg::Data) => {
+                self.ppu.read_data()
+            }
             _ => self.peek_u8(addr),
         }
     }
@@ -84,13 +99,19 @@ impl Bus {
     pub fn write_u8(&mut self, addr: u16, value: u8) {
         match addr {
             RAM_MEMORY_START..RAM_MEMORY_END => self.ram.write_u8(addr, value),
-            PPU_REGISTERS_START..PPU_REGISTERS_END if addr % 8 == 0 => self.ppu.write_ctrl(value),
-            PPU_REGISTERS_START..PPU_REGISTERS_END if addr % 8 == 6 => self.ppu.write_addr(value),
-            PPU_REGISTERS_START..PPU_REGISTERS_END if addr % 8 == 7 => self.ppu.write_data(value),
-            PPU_REGISTERS_START..PPU_REGISTERS_END => {
+            PPU_REGISTERS_START_ADDR..PPU_REGISTERS_END_ADDR if is_ppu_reg(addr, PpuReg::Ctrl) => {
+                self.ppu.write_ctrl(value)
+            }
+            PPU_REGISTERS_START_ADDR..PPU_REGISTERS_END_ADDR if is_ppu_reg(addr, PpuReg::Addr) => {
+                self.ppu.write_addr(value)
+            }
+            PPU_REGISTERS_START_ADDR..PPU_REGISTERS_END_ADDR if is_ppu_reg(addr, PpuReg::Data) => {
+                self.ppu.write_data(value)
+            }
+            PPU_REGISTERS_START_ADDR..PPU_REGISTERS_END_ADDR => {
                 // Stub: Writes to the registers without any real side effects
                 // TODO: Implement PPU register writing.
-                let reg_index = (addr - PPU_REGISTERS_START) % 8;
+                let reg_index = (addr - PPU_REGISTERS_START_ADDR) % 8;
                 self.ppu_registers[reg_index as usize] = value;
             }
             SRAM_MEMORY_START..SRAM_MEMORY_END => {
@@ -102,7 +123,7 @@ impl Bus {
                     eprintln!("Warning: Attempt to write to PRG ROM at: {:#06X}", addr);
                 }
             }
-            0x4014 => self.oam_dma(value),
+            OAM_DMA_REG_ADDR => self.oam_dma(value),
             _ => {
                 #[cfg(debug_assertions)]
                 {
@@ -141,14 +162,13 @@ impl Bus {
     }
 
     pub fn background_color(&self, x: usize, y: usize) -> u8 {
-        self.ppu
-            .background_color(&self.cartridge.chr_rom.data, x, y)
+        self.ppu.background_color(x, y)
     }
 
     /// Copies a 256-byte page of CPU memory to the sprite memory.
     pub fn oam_dma(&mut self, page: u8) {
         for index in 0..=255 {
-            let addr = u16::from_be_bytes([page, index]); // página 02, índice 05 -> $0205
+            let addr = u16::from_be_bytes([page, index]);
             let value = self.peek_u8(addr);
             self.ppu.write_oam(index, value);
         }
@@ -196,6 +216,17 @@ impl Rom {
     pub fn len(&self) -> usize {
         self.data.len()
     }
+}
+
+impl Deref for Rom {
+    type Target = [u8];
+    fn deref(&self) -> &Self::Target {
+        &self.data
+    }
+}
+
+fn is_ppu_reg(addr: u16, reg: PpuReg) -> bool {
+    (addr % 8) as u8 == reg as u8
 }
 
 /// Wraps a 16-bit address to the RAM size (2KiB).

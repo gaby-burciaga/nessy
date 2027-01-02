@@ -1,5 +1,25 @@
+use std::mem;
+
+use crate::cartridge::ScreenMirrowing;
+
+use super::bus::Rom;
+use bitflags::bitflags;
+
 const DOTS_PER_SCANLINE: u32 = 341;
 const SCANLINES_PER_FRAME: u32 = 262;
+
+pub const PPU_REGISTERS_START_ADDR: u16 = 0x2000;
+pub const PPU_REGISTERS_END_ADDR: u16 = 0x4000;
+pub const OAM_DMA_REG_ADDR: u16 = 0x4014;
+
+pub const PPU_VRAM_START_ADDR: u16 = 0x2000;
+pub const PPU_VRAM_END_ADDR: u16 = 0x3F00;
+pub const PPU_PALETTE_START_ADDR: u16 = 0x3F00;
+pub const PPU_PALETTE_END_ADDR: u16 = 0x4000;
+
+pub const NAME_TABLE_SIZE: u16 = 0x0400;
+
+const INIT_CTRL: Ctrl = Ctrl::from_bits_truncate(0x00);
 
 /// RGB value of each of the 64 NES colors.
 #[rustfmt::skip]
@@ -19,38 +39,75 @@ pub struct Ppu {
     dot: u16,
     scanline: u16,
     vblank: bool,
-    ctrl: u8,
+    ctrl: Ctrl,
     nmi_pending: bool,
     addr: u16,
     second_write: bool,
-    vram: [u8; 2048],
+    vram: [u8; 4096],
     palette: [u8; 32],
     oam: [u8; 256],
+    chr_rom: Rom,
+    internal_data_buffer: u8,
+    screen_mirrowing: ScreenMirrowing,
+}
+
+bitflags! {
+    #[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    struct Ctrl: u8 {
+        const N1 = 1 << 0;
+        const N2 = 1 << 1;
+        const I = 1 << 2;
+        const S = 1 << 3;
+        const B = 1 << 4;
+        const H = 1 << 5;
+        const P = 1 << 6;
+        const V = 1 << 7;
+    }
+}
+
+#[repr(u8)]
+pub enum PpuReg {
+    Ctrl = 0,
+    Mask = 1,
+    Status = 2,
+    OAMAddr = 3,
+    OAMData = 4,
+    Scroll = 5,
+    Addr = 6,
+    Data = 7,
 }
 
 impl Default for Ppu {
     fn default() -> Self {
-        Ppu {
-            dot: 0,
-            scanline: 0,
-            vblank: false,
-            ctrl: 0,
-            nmi_pending: false,
-            addr: 0,
-            second_write: false,
-            vram: [0; 2048],
-            palette: [0; 32],
-            oam: [0; 256],
-        }
+        let chr_rom = Rom::new(Box::new([]));
+        Ppu::new(chr_rom, ScreenMirrowing::Vertical)
     }
 }
 
 impl Ppu {
+    pub fn new(chr_rom: Rom, screen_mirrowing: ScreenMirrowing) -> Self {
+        Ppu {
+            dot: 0,
+            scanline: 0,
+            vblank: false,
+            ctrl: INIT_CTRL,
+            nmi_pending: false,
+            addr: 0,
+            second_write: false,
+            vram: [0; 4096],
+            palette: [0; 32],
+            oam: [0; 256],
+            chr_rom,
+            internal_data_buffer: 0,
+            screen_mirrowing,
+        }
+    }
+
     pub fn reset(&mut self) {
         self.dot = 0;
         self.scanline = 0;
         self.vblank = false;
-        self.ctrl = 0;
+        self.ctrl = INIT_CTRL;
         self.nmi_pending = false;
         self.addr = 0;
         self.second_write = false;
@@ -72,7 +129,7 @@ impl Ppu {
             (241, 1) => {
                 self.vblank = true;
 
-                if self.ctrl & 0x80 != 0 {
+                if self.vblank_nmi_enable() {
                     self.nmi_pending = true;
                 }
             }
@@ -81,6 +138,10 @@ impl Ppu {
             }
             _ => {}
         }
+    }
+
+    fn vblank_nmi_enable(&self) -> bool {
+        self.ctrl.contains(Ctrl::V)
     }
 
     pub fn dot(&self) -> u16 {
@@ -103,7 +164,7 @@ impl Ppu {
     }
 
     pub fn write_ctrl(&mut self, value: u8) {
-        self.ctrl = value;
+        self.ctrl = Ctrl::from_bits_truncate(value);
     }
 
     pub fn take_nmi(&mut self) -> bool {
@@ -124,13 +185,67 @@ impl Ppu {
     }
 
     pub fn write_data(&mut self, value: u8) {
-        match self.addr {
-            0x2000..0x3F00 => self.vram[(self.addr & 0x07FF) as usize] = value,
-            0x3F00..=0x3FFF => self.palette[palette_index(self.addr)] = value,
+        let addr = self.addr;
+        self.inc_vram_addr();
+
+        match addr {
+            PPU_VRAM_START_ADDR..PPU_VRAM_END_ADDR => {
+                let index = self.mirror_vram_addr(addr);
+                self.vram[index as usize] = value;
+            }
+            PPU_PALETTE_START_ADDR..PPU_PALETTE_END_ADDR => {
+                self.palette[palette_index(addr)] = value
+            }
             _ => {}
         }
+    }
 
-        let step = if self.ctrl & 0x04 != 0 { 32 } else { 1 };
+    pub fn read_data(&mut self) -> u8 {
+        let addr = self.addr;
+        self.inc_vram_addr();
+
+        match addr {
+            0..0x2000 => {
+                let data = self.chr_rom_read_u8(addr);
+                mem::replace(&mut self.internal_data_buffer, data)
+            }
+            PPU_VRAM_START_ADDR..PPU_VRAM_END_ADDR => {
+                let mirrored_addr = self.mirror_vram_addr(addr);
+                mem::replace(
+                    &mut self.internal_data_buffer,
+                    self.vram[mirrored_addr as usize],
+                )
+            }
+            // Palette reads are immediate. The buffer gets the VRAM byte underneath.
+            PPU_PALETTE_START_ADDR.. => {
+                self.internal_data_buffer = self.vram[self.mirror_vram_addr(addr) as usize];
+                self.palette[palette_index(addr)]
+            }
+        }
+    }
+
+    fn mirror_vram_addr(&self, addr: u16) -> u16 {
+        let mirrored_addr = addr & 0x2FFF;
+        let vram_index = mirrored_addr - PPU_VRAM_START_ADDR;
+        let name_table = vram_index / NAME_TABLE_SIZE;
+
+        match (&self.screen_mirrowing, name_table) {
+            (ScreenMirrowing::Vertical, 2)
+            | (ScreenMirrowing::Vertical, 3)
+            | (ScreenMirrowing::Horizontal, 3) => vram_index - NAME_TABLE_SIZE * 2,
+            (ScreenMirrowing::Horizontal, 2) | (ScreenMirrowing::Horizontal, 1) => {
+                vram_index - NAME_TABLE_SIZE
+            }
+            _ => vram_index,
+        }
+    }
+
+    fn chr_rom_read_u8(&self, _addr: u16) -> u8 {
+        self.chr_rom.read_u8(_addr % self.chr_rom.len() as u16)
+    }
+
+    fn inc_vram_addr(&mut self) {
+        let step = self.ctrl_addr_step();
         self.addr = (self.addr + step) & 0x3FFF;
     }
 
@@ -141,10 +256,20 @@ impl Ppu {
     pub fn background_pixel(&self, chr: &[u8], x: usize, y: usize) -> u8 {
         let col = x / 8;
         let row = y / 8;
+
         let tile_index = self.vram[row * 32 + col] as usize;
-        let table = if self.ctrl & 0x10 != 0 { 0x1000 } else { 0 };
+        let table = self.background_table_addr() as usize;
         let start = table + tile_index * 16;
+
         tile_pixel(&chr[start..start + 16], x % 8, y % 8)
+    }
+
+    fn background_table_addr(&self) -> u16 {
+        if self.ctrl.contains(Ctrl::B) {
+            0x1000
+        } else {
+            0
+        }
     }
 
     /// Returns which of the 4 background palettes a tile uses.
@@ -155,8 +280,8 @@ impl Ppu {
     }
 
     /// Returns the NES color (0 to 63) of a background pixel.
-    pub fn background_color(&self, chr: &[u8], x: usize, y: usize) -> u8 {
-        let pixel = self.background_pixel(chr, x, y);
+    pub fn background_color(&self, x: usize, y: usize) -> u8 {
+        let pixel = self.background_pixel(&self.chr_rom, x, y);
         let index = if pixel == 0 {
             0 // el 0 siempre es el color de fondo: el cielo
         } else {
@@ -172,6 +297,10 @@ impl Ppu {
 
     pub fn oam(&self) -> &[u8] {
         &self.oam
+    }
+
+    fn ctrl_addr_step(&self) -> u16 {
+        if self.ctrl.contains(Ctrl::I) { 32 } else { 1 }
     }
 }
 
@@ -291,6 +420,80 @@ mod tests {
         ppu.write_data(0xDD);
         assert_eq!(ppu.vram[2], 0xCC);
         assert_eq!(ppu.vram[34], 0xDD);
+    }
+
+    #[test]
+    fn palette_reads_are_immediate_and_buffer_the_vram_underneath() {
+        let mut ppu = Ppu::default();
+        ppu.vram[0x0701] = 0xAA; // $3F01 & $07FF
+        ppu.palette[1] = 0x16;
+        ppu.addr = 0x3F01;
+
+        assert_eq!(ppu.read_data(), 0x16);
+        assert_eq!(ppu.internal_data_buffer, 0xAA);
+    }
+
+    #[test]
+    fn every_address_can_be_read() {
+        let mut ppu = Ppu::new(
+            Rom::new(vec![0; 0x2000].into_boxed_slice()),
+            ScreenMirrowing::Vertical,
+        );
+        for _ in 0..0x4000 {
+            ppu.read_data();
+        }
+        assert_eq!(ppu.addr, 0); // dio la vuelta completa
+    }
+
+    /// Each mode with the VRAM position where its 4 nametables start.
+    const MIRRORINGS: [(ScreenMirrowing, [usize; 4]); 3] = [
+        (ScreenMirrowing::Vertical, [0x000, 0x400, 0x000, 0x400]),
+        (ScreenMirrowing::Horizontal, [0x000, 0x000, 0x400, 0x400]),
+        (ScreenMirrowing::FourScreen, [0x000, 0x400, 0x800, 0xC00]),
+    ];
+
+    #[test]
+    fn writes_follow_the_mirroring() {
+        for (mirrowing, starts) in MIRRORINGS {
+            for (table, start) in starts.into_iter().enumerate() {
+                let mut ppu = Ppu::new(Rom::default(), mirrowing.clone());
+                ppu.addr = 0x2000 + table as u16 * NAME_TABLE_SIZE + 5;
+                ppu.write_data(0xAA);
+
+                let written: Vec<usize> = (0..ppu.vram.len())
+                    .filter(|&index| ppu.vram[index] != 0)
+                    .collect();
+                assert_eq!(written, [start + 5], "{mirrowing:?}, nametable {table}");
+            }
+        }
+    }
+
+    #[test]
+    fn reads_follow_the_mirroring() {
+        for (mirrowing, starts) in MIRRORINGS {
+            for (table, start) in starts.into_iter().enumerate() {
+                let mut ppu = Ppu::new(Rom::default(), mirrowing.clone());
+                ppu.vram[start + 5] = 0xAA;
+                ppu.addr = 0x2000 + table as u16 * NAME_TABLE_SIZE + 5;
+
+                ppu.read_data(); // la primera lectura solo llena el buffer
+                assert_eq!(ppu.read_data(), 0xAA, "{mirrowing:?}, nametable {table}");
+            }
+        }
+    }
+
+    /// $3000-$3EFF mirrors $2000-$2EFF.
+    #[test]
+    fn addresses_from_3000_mirror_the_nametables() {
+        for (mirrowing, _) in MIRRORINGS {
+            let ppu = Ppu::new(Rom::default(), mirrowing);
+            for addr in 0x3000..PPU_VRAM_END_ADDR {
+                assert_eq!(
+                    ppu.mirror_vram_addr(addr),
+                    ppu.mirror_vram_addr(addr - 0x1000)
+                );
+            }
+        }
     }
 
     #[test]
