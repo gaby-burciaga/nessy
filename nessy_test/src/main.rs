@@ -32,8 +32,8 @@ fn main() {
         if cpu.registers().pc == NESTEST_END_ADDR {
             println!("{}", log_step(&cpu, &bus));
 
-            let res1 = bus.read_u8(RESULT_ADDR1);
-            let res2 = bus.read_u8(RESULT_ADDR2);
+            let res1 = bus.peek_u8(RESULT_ADDR1);
+            let res2 = bus.peek_u8(RESULT_ADDR2);
 
             eprintln!("\n--- nestest terminó ---");
 

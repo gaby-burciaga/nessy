@@ -5,6 +5,7 @@ use nessy_core::{
     bus::Bus,
     cartridge::Cartridge,
     cpu::{Cpu, CpuRegisters},
+    ppu::NES_COLORS,
 };
 
 /// ~29,780 cycles per frame at 60Hz (1/60 seconds per frame)
@@ -226,19 +227,22 @@ impl NessyApp {
                             .color(Color32::GRAY),
                     );
                 });
-            } else {
-                // Placeholder 256×240 (resolución del PPU de la NES)
-                // TODO: Reemplazar con textura real renderizada por el PPU.
-                let nes_size = egui::vec2(256.0, 240.0);
-                let (response, painter) = ui.allocate_painter(nes_size, egui::Sense::hover());
-                painter.rect_filled(response.rect, 4.0, Color32::from_rgb(10, 10, 30));
-                painter.text(
-                    response.rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    "PPU — placeholder",
-                    egui::FontId::monospace(12.0),
-                    Color32::from_gray(80),
-                );
+            } else if let Some(state) = &self.state {
+                let mut pixels = Vec::with_capacity(256 * 240 * 3);
+
+                for y in 0..240 {
+                    for x in 0..256 {
+                        let color = NES_COLORS[state.bus.background_color(x, y) as usize];
+                        let [_, r, g, b] = color.to_be_bytes();
+                        pixels.extend([r, g, b]);
+                    }
+                }
+
+                let image = egui::ColorImage::from_rgb([256, 240], &pixels);
+                let texture = ui
+                    .ctx()
+                    .load_texture("screen", image, egui::TextureOptions::NEAREST);
+                ui.add(egui::Image::new(&texture).fit_to_exact_size(egui::vec2(768.0, 720.0)));
             }
         });
     }

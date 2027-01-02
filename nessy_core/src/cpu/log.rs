@@ -31,17 +31,17 @@ pub fn log_step(cpu: &Cpu, bus: &Bus) -> String {
     let regs = cpu.registers();
     let pc = regs.pc;
 
-    let opcode = bus.read_u8(pc);
+    let opcode = bus.peek_u8(pc);
     let instruction = &INSTRUCTIONS[opcode as usize];
     let op_len = instruction.mode.operand_len();
 
     let b1 = if op_len >= 1 {
-        bus.read_u8(pc.wrapping_add(1))
+        bus.peek_u8(pc.wrapping_add(1))
     } else {
         0
     };
     let b2 = if op_len >= 2 {
-        bus.read_u8(pc.wrapping_add(2))
+        bus.peek_u8(pc.wrapping_add(2))
     } else {
         0
     };
@@ -76,8 +76,8 @@ pub fn log_step(cpu: &Cpu, bus: &Bus) -> String {
         y = regs.y,
         p = regs.status,
         sp = regs.sp,
-        ppu_line = 0,
-        ppu_dot = 0,
+        ppu_line = bus.ppu().scanline(),
+        ppu_dot = bus.ppu().dot(),
         cycles = regs.cycles
     )
 }
@@ -101,19 +101,19 @@ fn format_operand(
         AddressingMode::Immediate => format!("#${:02X}", b1),
 
         AddressingMode::ZeroPage => {
-            let val = bus.read_u8(b1 as u16);
+            let val = bus.peek_u8(b1 as u16);
             format!("${:02X} = {:02X}", b1, val)
         }
 
         AddressingMode::ZeroPageX => {
             let ptr = b1.wrapping_add(regs.x);
-            let val = bus.read_u8(ptr as u16);
+            let val = bus.peek_u8(ptr as u16);
             format!("${:02X},X @ {:02X} = {:02X}", b1, ptr, val)
         }
 
         AddressingMode::ZeroPageY => {
             let ptr = b1.wrapping_add(regs.y);
-            let val = bus.read_u8(ptr as u16);
+            let val = bus.peek_u8(ptr as u16);
             format!("${:02X},Y @ {:02X} = {:02X}", b1, ptr, val)
         }
 
@@ -129,38 +129,38 @@ fn format_operand(
             if matches!(name, "JMP" | "JSR") {
                 format!("${:04X}", abs_addr)
             } else {
-                let val = bus.read_u8(abs_addr);
+                let val = bus.peek_u8(abs_addr);
                 format!("${:04X} = {:02X}", abs_addr, val)
             }
         }
 
         AddressingMode::AbsoluteX => {
             let effective = abs_addr.wrapping_add(regs.x as u16);
-            let val = bus.read_u8(effective);
+            let val = bus.peek_u8(effective);
             format!("${:04X},X @ {:04X} = {:02X}", abs_addr, effective, val)
         }
 
         AddressingMode::AbsoluteY => {
             let effective = abs_addr.wrapping_add(regs.y as u16);
-            let val = bus.read_u8(effective);
+            let val = bus.peek_u8(effective);
             format!("${:04X},Y @ {:04X} = {:02X}", abs_addr, effective, val)
         }
 
         AddressingMode::Indirect => {
             // Reproduce el bug del NMOS: high byte wrappea dentro de la misma página
-            let lo = bus.read_u8(abs_addr);
+            let lo = bus.peek_u8(abs_addr);
             let hi_addr = (abs_addr & 0xFF00) | u16::from(abs_addr.wrapping_add(1) as u8);
-            let hi = bus.read_u8(hi_addr);
+            let hi = bus.peek_u8(hi_addr);
             let target = u16::from_le_bytes([lo, hi]);
             format!("(${:04X}) = {:04X}", abs_addr, target)
         }
 
         AddressingMode::IndirectX => {
             let ptr = b1.wrapping_add(regs.x);
-            let lo = bus.read_u8(ptr as u16);
-            let hi = bus.read_u8(ptr.wrapping_add(1) as u16);
+            let lo = bus.peek_u8(ptr as u16);
+            let hi = bus.peek_u8(ptr.wrapping_add(1) as u16);
             let effective = u16::from_le_bytes([lo, hi]);
-            let val = bus.read_u8(effective);
+            let val = bus.peek_u8(effective);
             format!(
                 "(${:02X},X) @ {:02X} = {:04X} = {:02X}",
                 b1, ptr, effective, val
@@ -168,11 +168,11 @@ fn format_operand(
         }
 
         AddressingMode::IndirectY => {
-            let lo = bus.read_u8(b1 as u16);
-            let hi = bus.read_u8(b1.wrapping_add(1) as u16);
+            let lo = bus.peek_u8(b1 as u16);
+            let hi = bus.peek_u8(b1.wrapping_add(1) as u16);
             let base = u16::from_le_bytes([lo, hi]);
             let effective = base.wrapping_add(regs.y as u16);
-            let val = bus.read_u8(effective);
+            let val = bus.peek_u8(effective);
             format!(
                 "(${:02X}),Y = {:04X} @ {:04X} = {:02X}",
                 b1, base, effective, val

@@ -2,15 +2,15 @@
 
 Yet another NES emulator, written in Rust. It runs natively on Linux and Windows, and on the web through WebAssembly.
 
-> **Work in progress:** Nessy can load a ROM and run its code on the emulated CPU, but it doesn't draw graphics, play sound or read controllers yet, so games aren't playable.
+> **Work in progress:** Nessy can load a ROM, run its code and draw static backgrounds, but it doesn't draw sprites, scroll, play sound or read controllers yet, so games aren't playable.
 
 ## Status
 
 | Component | State |
 | --- | --- |
-| CPU (6502) | All official opcodes. Passes nestest, including the unofficial opcodes it covers. `ANC`, `ALR`, `ARR`, `SBX`, `LAS`, `JAM` and the unstable opcodes are not implemented: running one panics. NMI and IRQ not implemented. |
+| CPU (6502) | All official opcodes. Passes nestest, including the unofficial opcodes it covers. `ANC`, `ALR`, `ARR`, `SBX`, `LAS`, `JAM` and the unstable opcodes are not implemented: running one panics. NMI works; IRQ is not implemented. |
 | Cartridge | iNES 1.0 files. The mapper number is read but ignored, so only simple mapper 0 (NROM) games are mapped correctly. |
-| PPU (graphics) | Not implemented. Registers are stubs and the GUI shows a placeholder screen. |
+| PPU (graphics) | Partial. Scanline and dot timing, VBlank, NMI, palettes and OAM DMA (without its CPU stall) work, and the GUI shows the background of the first nametable. Sprites, sprite 0 hit, scrolling, `$2007` reads, horizontal mirroring and CHR RAM are not implemented. Super Mario Bros. draws its title background, then hangs waiting for sprite 0 hit. |
 | APU (sound) | Not implemented |
 | Controllers | Not implemented |
 
@@ -64,9 +64,15 @@ Cross-compiling to Windows also needs the MinGW-w64 linker (`gcc-mingw-w64-x86-6
 > cargo +1.100.0 build --release -p nessy --target x86_64-pc-windows-gnu
 > ```
 
-## Testing the CPU
+## Testing
 
-There are no unit tests yet. The CPU is checked with [nestest](https://www.nesdev.org/wiki/Emulator_tests), a ROM that exercises the CPU's instructions. Download `nestest.nes` and its reference log, `nestest.log`, into the repository root; both are ignored by Git.
+Run the unit tests, which cover the PPU and OAM DMA:
+
+```sh
+cargo test --workspace
+```
+
+The CPU is checked with [nestest](https://www.nesdev.org/wiki/Emulator_tests), a ROM that exercises the CPU's instructions. Download `nestest.nes` and its reference log, `nestest.log`, into the repository root; both are ignored by Git.
 
 Run it, writing one log line per executed instruction:
 
@@ -76,24 +82,23 @@ cargo run -p nessy_test -- nestest.nes > my.log
 
 It prints `PASS` or `FAIL` when it finishes, and exits with code 1 on failure. The warnings about ignored memory accesses are expected, because the APU isn't emulated.
 
-Then compare the program counter, registers and cycle count with the reference (Bash):
+Then compare the program counter, registers, PPU position and cycle count with the reference (Bash):
 
 ```sh
-diff <(cut -c1-4,49-73,87- my.log) <(tr -d '\r' < nestest.log | cut -c1-4,49-73,87-) | head
+diff <(cut -c1-4,49- my.log) <(tr -d '\r' < nestest.log | cut -c1-4,49-) | head
 ```
 
-No output means that everything matches. Otherwise, the first difference points to the instruction just before it. The PPU column is left out because the PPU isn't emulated.
+No output means that everything matches. Otherwise, the first difference points to the instruction just before it.
 
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
-| [`nessy_core`](nessy_core) | The emulator itself: CPU, bus and cartridge. No GUI dependencies. |
+| [`nessy_core`](nessy_core) | The emulator itself: CPU, PPU, bus and cartridge. No GUI dependencies. |
 | [`nessy_gui`](nessy_gui) | The interface, built with [egui/eframe](https://github.com/emilk/egui) |
 | [`nessy`](nessy) | The application binary and web page |
 | [`nessy_test`](nessy_test) | Command-line nestest runner |
 | [`xtask`](xtask) | The task behind `cargo build-all` |
-| [`docs`](docs) | Notes on the [NES](docs/the%20NES.md) and its [CPU](docs/The%20CPU.md) |
 
 ## Goals
 
