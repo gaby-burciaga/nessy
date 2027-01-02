@@ -10,7 +10,7 @@ Yet another NES emulator, written in Rust. It runs natively on Linux and Windows
 | --- | --- |
 | CPU (6502) | All official opcodes. Passes nestest, including the unofficial opcodes it covers. `ANC`, `ALR`, `ARR`, `SBX`, `LAS`, `JAM` and the unstable opcodes are not implemented: running one panics. NMI works; IRQ is not implemented. |
 | Cartridge | iNES 1.0 files. The mapper number is read but ignored, so only simple mapper 0 (NROM) games are mapped correctly. |
-| PPU (graphics) | Partial. Scanline and dot timing, VBlank, NMI, palettes and OAM DMA (without its CPU stall) work, and the GUI shows the background of the first nametable. Sprites, sprite 0 hit, scrolling, `$2007` reads, horizontal mirroring and CHR RAM are not implemented. Super Mario Bros. draws its title background, then hangs waiting for sprite 0 hit. |
+| PPU (graphics) | Partial. Scanline and dot timing, VBlank, NMI, VRAM and palette access through `$2007`, and OAM DMA (without its CPU stall) work, and the GUI shows the background of the first nametable. Sprites, sprite 0 hit, scrolling, horizontal mirroring and CHR RAM are not implemented. Super Mario Bros. draws its title screen background, including the logo, then hangs waiting for sprite 0 hit. |
 | APU (sound) | Not implemented |
 | Controllers | Not implemented |
 
