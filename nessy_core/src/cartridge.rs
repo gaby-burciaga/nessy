@@ -17,8 +17,8 @@ pub struct Cartridge {
 
 impl Cartridge {
     pub fn from_raw(data: &[u8]) -> Result<Self, CartridgeError> {
-        check_nes_tag(&data)?;
-        check_ines_version(&data)?;
+        check_nes_tag(data)?;
+        check_ines_version(data)?;
 
         let prg_rom_size = data[4] as usize * PRG_PAGE_SIZE;
         let chr_rom_size = data[5] as usize * CHR_PAGE_SIZE;

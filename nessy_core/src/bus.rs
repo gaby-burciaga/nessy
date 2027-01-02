@@ -42,7 +42,7 @@ impl Bus {
             sram: [0; SRAM_MEMORY_SIZE],
             ppu_registers: [0; 8],
             prg_rom: cartridge.prg_rom,
-            ppu: Ppu::new(cartridge.chr_rom),
+            ppu: Ppu::new(cartridge.chr_rom, cartridge.screen_mirrowing),
         }
     }
 

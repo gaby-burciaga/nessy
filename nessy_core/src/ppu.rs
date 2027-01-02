@@ -1,5 +1,7 @@
 use std::mem;
 
+use crate::cartridge::ScreenMirrowing;
+
 use super::bus::Rom;
 use bitflags::bitflags;
 
@@ -14,6 +16,8 @@ pub const PPU_VRAM_START_ADDR: u16 = 0x2000;
 pub const PPU_VRAM_END_ADDR: u16 = 0x3F00;
 pub const PPU_PALETTE_START_ADDR: u16 = 0x3F00;
 pub const PPU_PALETTE_END_ADDR: u16 = 0x4000;
+
+pub const NAME_TABLE_SIZE: u16 = 0x0400;
 
 const INIT_CTRL: Ctrl = Ctrl::from_bits_truncate(0x00);
 
@@ -39,11 +43,12 @@ pub struct Ppu {
     nmi_pending: bool,
     addr: u16,
     second_write: bool,
-    vram: [u8; 2048],
+    vram: [u8; 4096],
     palette: [u8; 32],
     oam: [u8; 256],
     chr_rom: Rom,
     internal_data_buffer: u8,
+    screen_mirrowing: ScreenMirrowing,
 }
 
 bitflags! {
@@ -75,12 +80,12 @@ pub enum PpuReg {
 impl Default for Ppu {
     fn default() -> Self {
         let chr_rom = Rom::new(Box::new([]));
-        Ppu::new(chr_rom)
+        Ppu::new(chr_rom, ScreenMirrowing::Vertical)
     }
 }
 
 impl Ppu {
-    pub fn new(chr_rom: Rom) -> Self {
+    pub fn new(chr_rom: Rom, screen_mirrowing: ScreenMirrowing) -> Self {
         Ppu {
             dot: 0,
             scanline: 0,
@@ -89,11 +94,12 @@ impl Ppu {
             nmi_pending: false,
             addr: 0,
             second_write: false,
-            vram: [0; 2048],
+            vram: [0; 4096],
             palette: [0; 32],
             oam: [0; 256],
             chr_rom,
             internal_data_buffer: 0,
+            screen_mirrowing,
         }
     }
 
@@ -183,7 +189,10 @@ impl Ppu {
         self.inc_vram_addr();
 
         match addr {
-            PPU_VRAM_START_ADDR..PPU_VRAM_END_ADDR => self.vram[(addr & 0x07FF) as usize] = value,
+            PPU_VRAM_START_ADDR..PPU_VRAM_END_ADDR => {
+                let index = self.mirror_vram_addr(addr);
+                self.vram[index as usize] = value;
+            }
             PPU_PALETTE_START_ADDR..PPU_PALETTE_END_ADDR => {
                 self.palette[palette_index(addr)] = value
             }
@@ -200,15 +209,34 @@ impl Ppu {
                 let data = self.chr_rom_read_u8(addr);
                 mem::replace(&mut self.internal_data_buffer, data)
             }
-            PPU_VRAM_START_ADDR..PPU_VRAM_END_ADDR => mem::replace(
-                &mut self.internal_data_buffer,
-                self.vram[(addr & 0x07FF) as usize],
-            ),
+            PPU_VRAM_START_ADDR..PPU_VRAM_END_ADDR => {
+                let mirrored_addr = self.mirror_vram_addr(addr);
+                mem::replace(
+                    &mut self.internal_data_buffer,
+                    self.vram[mirrored_addr as usize],
+                )
+            }
             // Palette reads are immediate. The buffer gets the VRAM byte underneath.
             PPU_PALETTE_START_ADDR.. => {
-                self.internal_data_buffer = self.vram[(addr & 0x07FF) as usize];
+                self.internal_data_buffer = self.vram[self.mirror_vram_addr(addr) as usize];
                 self.palette[palette_index(addr)]
             }
+        }
+    }
+
+    fn mirror_vram_addr(&self, addr: u16) -> u16 {
+        let mirrored_addr = addr & 0x2FFF;
+        let vram_index = mirrored_addr - PPU_VRAM_START_ADDR;
+        let name_table = vram_index / NAME_TABLE_SIZE;
+
+        match (&self.screen_mirrowing, name_table) {
+            (ScreenMirrowing::Vertical, 2)
+            | (ScreenMirrowing::Vertical, 3)
+            | (ScreenMirrowing::Horizontal, 3) => vram_index - NAME_TABLE_SIZE * 2,
+            (ScreenMirrowing::Horizontal, 2) | (ScreenMirrowing::Horizontal, 1) => {
+                vram_index - NAME_TABLE_SIZE
+            }
+            _ => vram_index,
         }
     }
 
@@ -407,11 +435,65 @@ mod tests {
 
     #[test]
     fn every_address_can_be_read() {
-        let mut ppu = Ppu::new(Rom::new(vec![0; 0x2000].into_boxed_slice()));
+        let mut ppu = Ppu::new(
+            Rom::new(vec![0; 0x2000].into_boxed_slice()),
+            ScreenMirrowing::Vertical,
+        );
         for _ in 0..0x4000 {
             ppu.read_data();
         }
         assert_eq!(ppu.addr, 0); // dio la vuelta completa
+    }
+
+    /// Each mode with the VRAM position where its 4 nametables start.
+    const MIRRORINGS: [(ScreenMirrowing, [usize; 4]); 3] = [
+        (ScreenMirrowing::Vertical, [0x000, 0x400, 0x000, 0x400]),
+        (ScreenMirrowing::Horizontal, [0x000, 0x000, 0x400, 0x400]),
+        (ScreenMirrowing::FourScreen, [0x000, 0x400, 0x800, 0xC00]),
+    ];
+
+    #[test]
+    fn writes_follow_the_mirroring() {
+        for (mirrowing, starts) in MIRRORINGS {
+            for (table, start) in starts.into_iter().enumerate() {
+                let mut ppu = Ppu::new(Rom::default(), mirrowing.clone());
+                ppu.addr = 0x2000 + table as u16 * NAME_TABLE_SIZE + 5;
+                ppu.write_data(0xAA);
+
+                let written: Vec<usize> = (0..ppu.vram.len())
+                    .filter(|&index| ppu.vram[index] != 0)
+                    .collect();
+                assert_eq!(written, [start + 5], "{mirrowing:?}, nametable {table}");
+            }
+        }
+    }
+
+    #[test]
+    fn reads_follow_the_mirroring() {
+        for (mirrowing, starts) in MIRRORINGS {
+            for (table, start) in starts.into_iter().enumerate() {
+                let mut ppu = Ppu::new(Rom::default(), mirrowing.clone());
+                ppu.vram[start + 5] = 0xAA;
+                ppu.addr = 0x2000 + table as u16 * NAME_TABLE_SIZE + 5;
+
+                ppu.read_data(); // la primera lectura solo llena el buffer
+                assert_eq!(ppu.read_data(), 0xAA, "{mirrowing:?}, nametable {table}");
+            }
+        }
+    }
+
+    /// $3000-$3EFF mirrors $2000-$2EFF.
+    #[test]
+    fn addresses_from_3000_mirror_the_nametables() {
+        for (mirrowing, _) in MIRRORINGS {
+            let ppu = Ppu::new(Rom::default(), mirrowing);
+            for addr in 0x3000..PPU_VRAM_END_ADDR {
+                assert_eq!(
+                    ppu.mirror_vram_addr(addr),
+                    ppu.mirror_vram_addr(addr - 0x1000)
+                );
+            }
+        }
     }
 
     #[test]
