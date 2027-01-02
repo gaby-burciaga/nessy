@@ -235,7 +235,7 @@ mod tests {
         bus.write_u8(0x0200, 0xAA);
         bus.write_u8(0x02FF, 0xBB);
         bus.write_u8(0x4014, 0x02);
-        
+
         assert_eq!(bus.ppu().oam()[0], 0xAA);
         assert_eq!(bus.ppu().oam()[255], 0xBB);
     }

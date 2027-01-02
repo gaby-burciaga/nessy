@@ -170,9 +170,9 @@ impl Ppu {
         self.oam[index as usize] = value;
     }
 
-        pub fn oam(&self) -> &[u8] {
-            &self.oam
-        }
+    pub fn oam(&self) -> &[u8] {
+        &self.oam
+    }
 }
 
 /// Returns the value (0 to 3) of a pixel in a 16-byte tile.

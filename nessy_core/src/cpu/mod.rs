@@ -1,12 +1,13 @@
 use crate::{
-    bus::{Bus, INTERRUPT_VECTOR_ADDR, NMI_VECTOR_ADDR, RESET_VECTOR_ADDR}, cpu::instructions::{AddressingMode, INSTRUCTIONS},
+    bus::{Bus, INTERRUPT_VECTOR_ADDR, NMI_VECTOR_ADDR, RESET_VECTOR_ADDR},
+    cpu::instructions::{AddressingMode, INSTRUCTIONS},
 };
 
 use bitflags::bitflags;
 
+pub mod illegal;
 pub mod instructions;
 pub mod log;
-pub mod illegal;
 
 const STACK_RESET: u8 = 0xFD;
 const INIT_STATUS: Status = Status::from_bits_truncate(0b100100);
@@ -83,7 +84,7 @@ impl Cpu {
         if bus.ppu_mut().take_nmi() {
             self.nmi(bus);
             return;
-        }        
+        }
 
         let opcode = bus.read_u8(self.pc);
         self.pc = self.pc.wrapping_add(1);
@@ -132,7 +133,7 @@ impl Cpu {
         match mode {
             AddressingMode::Immediate => {
                 let addr = self.pc;
-                self.pc  = self.pc.wrapping_add(1);
+                self.pc = self.pc.wrapping_add(1);
                 (addr, false)
             }
             AddressingMode::Accumulator => panic!("Instruction should not request addr"),

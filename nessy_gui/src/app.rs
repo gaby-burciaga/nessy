@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 use eframe::egui::{self, Color32, RichText};
 use nessy_core::{
     bus::Bus,
-    ppu::NES_COLORS,
     cartridge::Cartridge,
     cpu::{Cpu, CpuRegisters},
+    ppu::NES_COLORS,
 };
 
 /// ~29,780 cycles per frame at 60Hz (1/60 seconds per frame)
